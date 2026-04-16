@@ -3,8 +3,8 @@ class QueueManager {
     this.queue = [];
   }
 
-  enqueue(shiptment) {
-    this.queue.push(shiptment);
+  enqueue(shipment) {
+    this.queue.push(shipment);
   }
 
   dequeue() {
