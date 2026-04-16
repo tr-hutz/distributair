@@ -1,0 +1,22 @@
+{
+  "name": "pneumatic-system",
+  "version": "1.0.0",
+  "description": "Document sender using pneumatic system",
+  "license": "MIT",
+  "author": "tunggul.hutagalung",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm:dev:*\"",
+    "dev:controller": "npm --workspace apps/controller run dev",
+    "dev:simulator": "npm --workspace apps/simulator run dev"
+  },
+  "dependencies": {
+    "concurrently": "^9.2.1",
+    "mqtt": "^5.15.1"
+  }
+}
