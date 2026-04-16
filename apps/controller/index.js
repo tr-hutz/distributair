@@ -4,29 +4,151 @@ import { Shipment, STATES } from "../../packages/core/stateMachine.js";
 import findRoute from "../../packages/core/router.js";
 import graph from "../../config/node.json" with { type: 'json' };
 
+import LockManager from "./lockManager.js";
+import QueueManager from "./queueManager.js";
+
 const mqtt = new MqttClient("mqtt://localhost");
+
+const lockManager = new LockManager();
+const queueManager = new QueueManager();
 
 let shipments = {};
 
-mqtt.subscribe("tube/send", (msg) => {
+// receive shipment request
+mqtt.subscribe("tube/cmd/shipment/create", (msg) => {
   const id = "TX" + Date.now();
   const shipment = new Shipment(id, msg.from, msg.to);
 
-  shipments[id] = shipment;
-  shipment.transition(STATES.ROUTING);
+  console.log(`\nIncoming shipment: ${id}: ${msg.from} -> ${msg.to}`);
 
-  console.log('Current graph: ', graph);
+  // routing
+  if (!shipment.transition(STATES.ROUTING)) {
+    return;
+  }
+
   const route = findRoute(graph, msg.from, msg.to);
   console.log('Routing: ', route);
 
   if (!route) {
     shipment.transition(STATES.ERROR);
+    console.error('Route not found: ', msg);
     return;
   }
 
-  console.log(`Route ${route.join(" -> ")}`);
+  shipment.setRoute(route);
 
-  shipment.transition(STATES.SENDING);
+  // queue
+  if (!shipment.transition(STATES.QUEUED)) {
+    return;
+  }
+  queueManager.enqueue(shipment);
+  shipments[id] = shipment;
 
-  mqtt.publish("tube/route", { id, route });
+  console.log(`Enqueued ${id} | ${route.join(" -> ")}`);
+});
+
+// scheduler loop
+
+let isProcessing = false;
+setInterval(() => {
+  if (isProcessing) {
+    return;
+  }
+
+  if (queueManager.isEmpty()) {
+    return;
+  }
+
+  isProcessing = true;
+
+  const shipment = queueManager.dequeue();
+
+  if (!shipment) {
+    isProcessing = false;
+    return;
+  }
+
+  console.log(`Processing ${shipment.id}`, shipment.route);
+
+  if (!lockManager.isRouteAvailable(shipment.route)) {
+    console.log(`Re-queue (locked): ${shipment.id}`);
+    queueManager.enqueue(shipment); // return to queue
+    isProcessing = false;
+    return;
+  }
+
+  // lock route
+  lockManager.lockRoute(shipment.route);
+
+  // sending
+  if (!shipment.transition(STATES.SENDING)) {
+    isProcessing = false;
+    return;
+  }
+
+  mqtt.publish("tube/route", {
+    id: shipment.id,
+    route: shipment.route
+  });
+
+  console.log(`\nSending ${shipment.id}`);
+
+  isProcessing = false;
+}, 1000);
+
+// sensor tracking
+mqtt.subscribe("tube/evt/sensor/#", (msg, topic) => {
+  const parts = topic.split("/");
+  const node = parts[parts.length - 1];
+
+  console.log("SENSOR:", msg.id, "node:", node);
+
+  const shipment = shipments[msg.id];
+
+  if (!shipment) {
+    console.error(`Shipment not found: ${msg.id}`);
+    return;
+  }
+
+  shipment.updatePosition(node);
+
+  if (shipment.state === STATES.SENDING || shipment.state === STATES.IN_TRANSIT) {
+    if (shipment.state !== STATES.IN_TRANSIT) {
+      shipment.transition(STATES.IN_TRANSIT);
+    }
+  }
+
+  console.log(`${shipment.id} at ${node}`);
+
+  // arrived
+  if (node.toUpperCase() === shipment.to.toUpperCase()) {
+    shipment.transition(STATES.ARRIVED);
+
+    // release lock
+    lockManager.releaseRoute(shipment.route);
+
+    console.log(`Completed ${shipment.id}`);
+  }
+});
+
+// error handler
+mqtt.subscribe("tube/evt/error/+", (msg) => {
+  const shipment = shipments[msg.id];
+  if (!shipment) {
+    return;
+  }
+
+  console.error(`Error from device: ${msg.message}`);
+
+  shipment.transition(STATES.ERROR);
+
+  // make sure lock is release
+  if (shipment.route) {
+    lockManager.releaseRoute(shipment.route);
+  }
+});
+
+// heartbeat log
+mqtt.subscribe("tube/sys/heartbeat/+", (msg, topic) => {
+  console.log(`${topic} -> ${msg.status}`);
 });
