@@ -45,12 +45,12 @@ mqtt.subscribe("tube/cmd/shipment/create", (msg) => {
   shipments[id] = shipment;
 
   console.log(`Enqueued ${id} | ${route.join(" -> ")}`);
+  processQueue();
 });
 
-// scheduler loop
-
+// queue processor
 let isProcessing = false;
-setInterval(() => {
+function processQueue() {
   if (isProcessing) {
     return;
   }
@@ -61,40 +61,48 @@ setInterval(() => {
 
   isProcessing = true;
 
-  const shipment = queueManager.dequeue();
+  try {
+    const shipment = queueManager.dequeue();
 
-  if (!shipment) {
+    if (!shipment) {
+      isProcessing = false;
+      return;
+    }
+
+    console.log(`Processing ${shipment.id}`, shipment.route);
+
+    // check lock
+    if (!lockManager.isRouteAvailable(shipment.route)) {
+      setTimeout(() => {
+        queueManager.enqueue(shipment); // return to queue
+      }, 1000);
+
+      isProcessing = false;
+      return;
+    }
+
+    // lock route
+    lockManager.lockRoute(shipment.route);
+
+    // sending
+    if (!shipment.transition(STATES.SENDING)) {
+      isProcessing = false;
+      return;
+    }
+
+    mqtt.publish("tube/route", {
+      id: shipment.id,
+      route: shipment.route
+    });
+
+    console.log(`\nSending ${shipment.id}`);
+  } finally {
     isProcessing = false;
-    return;
   }
 
-  console.log(`Processing ${shipment.id}`, shipment.route);
-
-  if (!lockManager.isRouteAvailable(shipment.route)) {
-    console.log(`Re-queue (locked): ${shipment.id}`);
-    queueManager.enqueue(shipment); // return to queue
-    isProcessing = false;
-    return;
-  }
-
-  // lock route
-  lockManager.lockRoute(shipment.route);
-
-  // sending
-  if (!shipment.transition(STATES.SENDING)) {
-    isProcessing = false;
-    return;
-  }
-
-  mqtt.publish("tube/route", {
-    id: shipment.id,
-    route: shipment.route
-  });
-
-  console.log(`\nSending ${shipment.id}`);
-
-  isProcessing = false;
-}, 1000);
+  // process next chain
+  processQueue();
+}
 
 // sensor tracking
 mqtt.subscribe("tube/evt/sensor/#", (msg, topic) => {
@@ -128,6 +136,9 @@ mqtt.subscribe("tube/evt/sensor/#", (msg, topic) => {
     lockManager.releaseRoute(shipment.route);
 
     console.log(`Completed ${shipment.id}`);
+
+    // trigger queue
+    processQueue();
   }
 });
 
@@ -146,6 +157,8 @@ mqtt.subscribe("tube/evt/error/+", (msg) => {
   if (shipment.route) {
     lockManager.releaseRoute(shipment.route);
   }
+
+  processQueue();
 });
 
 // heartbeat log
