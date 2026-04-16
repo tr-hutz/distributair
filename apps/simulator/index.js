@@ -2,26 +2,59 @@ import MqttClient from "../../packages/mqtt-client/index.js";
 
 const mqtt = new MqttClient("mqtt://localhost");
 
-mqtt.subscribe("tube/route", (msg) => {
-  console.log("Simulating route: ", msg.route);
+// simulation config
+const STEP_DELAY = 1500; // ms between node
+const RANDOM_JITTER = 500; // delay variant (for realistic sake)
 
-  let i = 0;
+const activeShipments = {};
 
-  const interval = setInterval(() => {
-    if (i >= msg.route.length) {
-      clearInterval(interval);
-      console.log(`Shiptment ${msg.id} ARRIVED`);
-      return;
-    }
+// helper
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
-    const node = msg.route[i];
-    console.log(`Carrier at ${node}`);
+function getDelay() {
+  return STEP_DELAY + Math.floor(Math.random() * RANDOM_JITTER);
+}
 
-    mqtt.publish(`tube/sensor/${node}`, {
+// handle route from controller
+mqtt.subscribe("tube/route", async (msg) => {
+  const { id, route } = msg;
+
+  console.log(`\nSimulating shipment: ${id}`);
+  console.log(`Route: ${route.join(" -> ")}`);
+
+  if (activeShipments[id]) {
+    console.log(`Shipment ${id} already running`);
+    return;
+  }
+
+  activeShipments[id] = true;
+
+  // simulate shipment
+  for (let i = 0; i < route.length; i++) {
+    const node = route[i];
+
+    await sleep(getDelay());
+
+    console.log(`${id} at ${node}`);
+
+    mqtt.publish(`tube/evt/sensor/${node}`, {
       id: msg.id,
-      node
+      node: node,
+      timestamp: Date.now()
     });
+  }
 
-    i++;
-  }, 2000);
+  console.log(`Simulation done: ${id}\n`);
+
+  delete activeShipments[id];
 });
+
+// heartbeat
+setInterval(() => {
+  mqtt.publish("tube/sys/heartbeat/simulator/SIM1", {
+    ts: Date.now(),
+    status: "ONLINE"
+  });
+}, 5000);
