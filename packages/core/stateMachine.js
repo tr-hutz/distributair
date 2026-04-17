@@ -1,3 +1,9 @@
+export const PRIORITY = {
+  HIGH: 3,
+  NORMAL: 2,
+  LOW: 1,
+};
+
 export const STATES = {
   IDLE: "IDLE",
   ROUTING: "ROUTING",
@@ -19,10 +25,11 @@ export const TRANSITIONS = {
 };
 
 export class Shipment {
-  constructor(id, from, to) {
+  constructor(id, from, to, priority = PRIORITY.NORMAL) {
     this.id = id;
     this.from = from;
     this.to = to;
+    this.priority = priority;
 
     this.state = STATES.IDLE;
     this.route = [];
@@ -36,36 +43,60 @@ export class Shipment {
     this.maxRetries = 2;
   }
 
-  transition(newState) {
-    const allowed = TRANSITIONS[this.state] || [];
+  transition(nextState) {
+    const current = this.state;
 
-    if (!allowed.includes(newState)) {
-      console.warn(`Invalid transition for ${this.id}: ${this.state} -> ${newState}`);
+    // define allowed transition state
+    const allowedTransitions = {
+      IDLE: ["ROUTING"],
+      ROUTING: ["QUEUED"],
+      QUEUED: ["SENDING"],
+      SENDING: ["IN_TRANSIT", "ERROR"],
+      IN_TRANSIT: ["ARRIVED", "ERROR"],
+      ARRIVED: [],
+      ERROR: ["QUEUED"],
+    };
+
+    // ignore if the states are same
+    if (current === nextState) {
       return false;
     }
 
+    const allowed = allowedTransitions[current] || [];
+
+    if (!allowed.includes(nextState)) {
+      console.warn(`Invalid transition for ${this.id}: ${this.state} -> ${nextState}`);
+      return false;
+    }
+
+    // apply transition
     const prevState = this.state;
 
-    this.state = newState;
+    this.state = nextState;
     this.updatedAt = Date.now();
 
     this.history.push({
       from: prevState,
-      to: newState,
+      to: nextState,
       at: this.updatedAt
     });
 
-    console.log(`[${this.id}] ${prevState} -> ${newState}`);
+    console.log(`Transitioned: [${this.id}] ${current} -> ${nextState}`);
 
     return true;
   }
 
   setRoute(route) {
-    this.route = Object.freeze([...route]);
+    if (!route || route.includes(undefined)) {
+      console.error("Invalid route: ", route);
+      return;
+    }
+    this.route = route;
   }
 
   updatePosition(node) {
-    this.currentNode = node;
+    // this.currentNode = node;
+    this.currentNode = this.route.indexOf(node);
     this.updatedAt = Date.now();
   }
 

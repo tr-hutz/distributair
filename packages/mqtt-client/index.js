@@ -19,6 +19,10 @@ class MqttClient {
         }
       }
     });
+
+    this.client.on("error", (err) => {
+      console.error("MQTT client error: ", err.message);
+    });
   }
 
   publish(topic, message) {
