@@ -18,11 +18,11 @@ function sleep(ms) {
 (async () => {
   console.log("\n=== TEST: PRIORITY ORDER ===\n");
 
-  send({ id: "TX1", from: "A", to: "C", priority: 1 }); // low
+  send({ id: "TX1", from: "A", to: "C", priority: 1, slaMs: 30000 }); // low
   await sleep(200);
 
-  send({ id: "TX2", from: "A", to: "B", priority: 3 }); // high
+  send({ id: "TX2", from: "A", to: "B", priority: 3, slaMs: 5000 }); // high
   await sleep(200);
 
-  send({ id: "TX3", from: "A", to: "C", priority: 2 }); // normal
+  send({ id: "TX3", from: "A", to: "C", priority: 2, slaMs: 3000 }); // normal
 })();

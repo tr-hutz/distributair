@@ -14,14 +14,19 @@ class QueueManager {
 
   // sort priority + age
   sortQueue() {
+    const now = Date.now();
+
     this.queue.sort((a, b) => {
-      // high priority first
-      if (b.priority !== a.priority) {
-        return b.priority - a.priority;
+      const slackA = a.deadline - now;
+      const slackB = b.deadline - now;
+
+      // slack first
+      if (slackA !== slackB) {
+        return slackA - slackB;
       }
 
-      // priority fairness (FIFO)
-      return a.createdAt - b.createdAt;
+      // high priority
+      return b.priority - a.priority;
     });
   }
 

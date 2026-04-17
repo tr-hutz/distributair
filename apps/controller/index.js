@@ -26,7 +26,8 @@ mqtt.subscribe("tube/cmd/shipment/create", (msg) => {
     msg.id,
     msg.from,
     msg.to,
-    msg.priority || PRIORITY.NORMAL
+    msg.priority || PRIORITY.NORMAL,
+    msg.slaMs || 30000 // default 30 seconds
   );
 
   shipments[shipment.id] = shipment;

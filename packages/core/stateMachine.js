@@ -25,7 +25,7 @@ export const TRANSITIONS = {
 };
 
 export class Shipment {
-  constructor(id, from, to, priority = PRIORITY.NORMAL) {
+  constructor(id, from, to, priority = PRIORITY.NORMAL, slaMs) {
     this.id = id;
     this.from = from;
     this.to = to;
@@ -41,6 +41,9 @@ export class Shipment {
 
     this.retryCount = 0;
     this.maxRetries = 2;
+
+    this.slaMs = slaMs;
+    this.deadline = this.createdAt + slaMs;
   }
 
   transition(nextState) {
