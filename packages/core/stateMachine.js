@@ -31,6 +31,9 @@ export class Shipment {
     this.history = [];
     this.createdAt = Date.now();
     this.updatedAt = Date.now();
+
+    this.retryCount = 0;
+    this.maxRetries = 2;
   }
 
   transition(newState) {
