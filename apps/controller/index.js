@@ -6,11 +6,13 @@ import graph from "../../config/node.json" with { type: 'json' };
 
 import LockManager from "./lockManager.js";
 import QueueManager from "./queueManager.js";
+import TimeoutManager from "./timeoutManager.js";
 
 const mqtt = new MqttClient("mqtt://localhost");
 
 const lockManager = new LockManager();
 const queueManager = new QueueManager();
+const timeoutManager = new TimeoutManager();
 
 let shipments = {};
 
@@ -89,6 +91,11 @@ function processQueue() {
       isProcessing = false;
       return;
     }
+    timeoutManager.start(
+      shipment.id,
+      100000, // 10 seconds
+      () => handleTimeout(shipment)
+    );
 
     mqtt.publish("tube/route", {
       id: shipment.id,
@@ -165,3 +172,39 @@ mqtt.subscribe("tube/evt/error/+", (msg) => {
 mqtt.subscribe("tube/sys/heartbeat/+", (msg, topic) => {
   console.log(`${topic} -> ${msg.status}`);
 });
+
+function handleTimeout(shipment) {
+  console.warn(`Shipment timeout: ${shipment.id}`);
+
+  // avoid double handling
+  if (shipment.state === STATES.ARRIVED) {
+    return;
+  }
+
+  shipment.transition(STATES.ERROR);
+
+  // release lock
+  lockManager.releaseRoute(shipment.route);
+
+  console.log(`Force release: ${shipment.id}`);
+
+  // retry logic
+  retryShipment(shipment);
+
+  // re-trigger
+  processQueue();
+}
+
+function retryShipment(shipment) {
+  if (shipment.retryCount >= shipment.maxRetries) {
+    console.error(`Max retry reached: ${shipment.id}`);
+    return;
+  }
+
+  shipment.retryCount++;
+
+  console.log(`Retrying ${shipment.id} (${shipment.retryCount})`);
+
+  shipment.transition(STATES.QUEUED);
+  queueManager.enqueue(shipment);
+}
