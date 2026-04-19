@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <title>Distributair Tube System</title>
+  <script src="https://cdn.jsdelivr.net/npm/socket.io-client@4.7.2/dist/socket.io.min.js"></script>
+  <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+  <style>
+    #network {
+      width: 100%;
+      height: 100vh;
+      border: 1px solid #ccc;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="network"></div>
+
+  <script>
+    const socket = io();
+
+    // nodes
+    const nodes = new vis.DataSet([
+      { id: "A", label: "A" },
+      { id: "B", label: "B" },
+      { id: "C", label: "C" },
+      { id: "HUB", label: "HUB" },
+    ]);
+
+    // edges (graph)
+    const edges = new vis.DataSet([
+      { id: "A-HUB", from: "A", to: "HUB" },
+      { id: "B-HUB", from: "B", to: "HUB" },
+      { id: "C-HUB", from: "C", to: "HUB" },
+    ]);
+
+    const container = document.getElementById("network");
+    const network = new vis.Network(container, {
+      nodes,
+      edges
+    }, {
+      physics: false
+    });
+
+    // active routes
+    socket.on("route", (msg) => {
+      console.log("ROUTE: ", msg);
+
+      // highlight route
+      for (let i = 0; i < msg.route.length - 1; i++) {
+        edges.update({
+          id: `${msg.route[i]}-${msg.route[i + 1]}`,
+          from: msg.route[i],
+          to: msg.route[i + 1],
+          color: { color: "red" }
+        });
+      }
+    });
+
+    // shipment position
+    socket.on("position", (msg) => {
+      console.log("POSITION: ", msg);
+
+      nodes.update({
+        id: msg.node,
+        color: { background: "green" }
+      });
+    });
+  </script>
+</body>
+
+</html>
