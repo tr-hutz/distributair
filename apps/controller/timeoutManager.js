@@ -7,7 +7,7 @@ class TimeoutManager {
     this.clear(shipmentId);
 
     const timeoutId = setTimeout(() => {
-      console.warn(`TIMEOUT: ${shipmentId}`);
+      console.warn(`Entering timeout: ${shipmentId}`);
       onTimeout();
     }, duration);
 

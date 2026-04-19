@@ -30,13 +30,27 @@ mqtt.subscribe("tube/cmd/shipment/create", (msg) => {
     msg.slaMs || 30000 // default 30 seconds
   );
 
+  // for testing only
+  shipment.meta = {
+    type: msg.type || '',
+    failType: msg.failType || '',
+    failNode: msg.failNode || ''
+  };
+  console.log('Meta: ', shipment.meta)
+
   shipments[shipment.id] = shipment;
 
   // routing
   shipment.transition(STATES.ROUTING);
 
-  // const route = findRoute(graph, shipment.from, "HUB", shipment.to);
-  const route = [shipment.from, "HUB", shipment.to];
+  const route = findRoute(graph, shipment.from, shipment.to);
+
+  if (!route) {
+    console.error(`No route found for shipment: ${shipment.from} -> ${shipment.to}`);
+    shipment.transition(STATES.ERROR);
+    return;
+  }
+
   console.log('Routing: ', route);
 
   shipment.setRoute(route);
@@ -94,7 +108,8 @@ function processQueue() {
 
     mqtt.publish("tube/route", {
       id: shipment.id,
-      route: shipment.route
+      route: shipment.route,
+      meta: shipment.meta
     });
 
     console.log(`\nSending ${shipment.id}`);
@@ -111,7 +126,7 @@ mqtt.subscribe("tube/evt/sensor/#", (msg, topic) => {
   const parts = topic.split("/");
   const node = parts[parts.length - 1];
 
-  console.log("SENSOR:", msg.id, "node:", node);
+  console.log("Sensor:", msg.id, "node:", node);
 
   const shipment = shipments[msg.id];
 
@@ -200,7 +215,7 @@ function retryShipment(shipment) {
 
   shipment.retryCount++;
 
-  console.log(`Retrying ${shipment.id} (${shipment.retryCount})`);
+  console.log(`Retrying ${shipment.id} (${shipment.retryCount}/${maxRetries})`);
 
   shipment.transition(STATES.QUEUED);
   queueManager.enqueue(shipment);

@@ -1,9 +1,14 @@
-// Simple graph routing (BFS)
+// Breadth First Search (BFS) routing
 function findRoute(graph, start, end) {
+  if (!graph[start] || !graph[end]) {
+    console.error("Invalid node: ", start, end);
+    return null;
+  }
+
   const queue = [[start]];
   const visited = new Set();
 
-  while (queue.length) {
+  while (queue.length > 0) {
     const path = queue.shift();
     const node = path[path.length - 1];
 
@@ -11,14 +16,14 @@ function findRoute(graph, start, end) {
       return path;
     }
 
-    if (visited.has(node)) {
-      continue;
-    }
+    if (!visited.has(node)) {
+      visited.add(node);
 
-    visited.add(node);
+      const neighbors = graph[node] || [];
 
-    for (let neighbor of graph[node] || []) {
-      queue.push([...path, neighbor]);
+      for (let neighbor of neighbors) {
+        queue.push([...path, neighbor]);
+      }
     }
   }
 

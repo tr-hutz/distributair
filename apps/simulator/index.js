@@ -19,7 +19,7 @@ function getDelay() {
 
 // handle route from controller
 mqtt.subscribe("tube/route", async (msg) => {
-  const { id, route } = msg;
+  const { id, route, meta } = msg;
 
   console.log(`\nSimulating shipment: ${id}`);
   console.log(`Route: ${route.join(" -> ")}`);
@@ -31,7 +31,12 @@ mqtt.subscribe("tube/route", async (msg) => {
 
   activeShipments[id] = true;
 
-  // simulate shipment
+  const shipmentState = {};
+
+  if (!shipmentState[id]) {
+    shipmentState[id] = { failedOnce: false };
+  }
+
   for (let i = 0; i < route.length; i++) {
     const node = route[i];
 
@@ -39,6 +44,37 @@ mqtt.subscribe("tube/route", async (msg) => {
 
     console.log(`${id} at ${node}`);
 
+    // failure handling
+    if (meta.failType === "FAIL_AT_NODE" && node === meta.failNode) {
+      console.log(`FAIL_AT_NODE ${id} at ${node}`);
+
+      mqtt.publish("tube/evt/error/device1", {
+        id,
+        message: `Failure at ${node}`
+      });
+
+      delete activeShipments[id];
+      return;
+    }
+
+    // RETRY (fail once)
+    if (meta.failType === "RETRY" && node === meta.failNode) {
+      if (!shipmentState[id].failedOnce) {
+        shipmentState[id].failedOnce = true;
+
+        console.log(`FAIL_ONCE ${id} at ${node}`);
+
+        mqtt.publish("tube/evt/error/device1", {
+          id,
+          message: `Retry failure at ${node} (once)`
+        });
+
+        delete activeShipments[id];
+        return;
+      }
+    }
+
+    // normal sensor event
     mqtt.publish(`tube/evt/sensor/${node}`, {
       id: msg.id,
       node: node,
@@ -57,4 +93,4 @@ setInterval(() => {
     ts: Date.now(),
     status: "ONLINE"
   });
-}, 5000);
+}, 2000);

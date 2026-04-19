@@ -23,7 +23,7 @@ class LockManager {
     for (let i = 0; i < route.length - 1; i++) {
       const edge = this.getEdgeKey(route[i], route[i + 1]);
       this.locks[edge] = true;
-      console.log(`LOCKING ROUTE: ${edge}`);
+      console.log(`Locking route: ${edge}`);
     }
   }
 
@@ -31,7 +31,7 @@ class LockManager {
     for (let i = 0; i < route.length - 1; i++) {
       const edge = this.getEdgeKey(route[i], route[i + 1]);
       this.locks[edge] = false;
-      console.log(`RELEASE ${edge}`);
+      console.log(`Release route: ${edge}`);
     }
   }
 }
