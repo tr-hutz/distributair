@@ -10,12 +10,14 @@ class MqttClient {
       try {
         parsed = JSON.parse(msg.toString());
       } catch {
+        console.error("Invalid JSON: ", msg.toString());
         return;
       }
 
-      for (const { topicFilter, handler } of this.handlers) {
-        if (this.matchTopic(topic, topicFilter)) {
-          handler(parsed, topic);
+      // dispatch to all matching handlers
+      for (const sub of this.handlers) {
+        if (this.matchTopic(topic, sub.topic)) {
+          sub.handler(parsed, topic);
         }
       }
     });
@@ -31,7 +33,9 @@ class MqttClient {
 
   subscribe(topic, handler) {
     this.client.subscribe(topic);
-    this.handlers.push({ topicFilter: topic, handler });
+    this.handlers.push({ topic, handler });
+
+    console.log(`Subscribed: ${topic}`);
   }
 
   // wildcard matcher
@@ -40,9 +44,12 @@ class MqttClient {
     const f = filter.split("/");
 
     for (let i = 0; i < f.length; i++) {
-      if (f[i] === "#") { return true; }
-      if (f[i] === "+") { continue; }
-      if (t[i] !== f[i]) { return false; }
+      const p = t[i];
+      const a = f[i];
+
+      if (p === "#") { return true; }
+      if (p === "+") { continue; }
+      if (p !== a) { return false; }
     }
 
     return t.length === f.length;

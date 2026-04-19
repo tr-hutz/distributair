@@ -54,6 +54,15 @@ class QueueManager {
   isEmpty() {
     return this.queue.length === 0;
   }
+
+  snapshot() {
+    return this.queue.map(s => ({
+      id: s.id,
+      priority: s.priority,
+      deadline: s.deadline
+    }));
+  }
 }
+
 
 export default QueueManager;

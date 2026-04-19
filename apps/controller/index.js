@@ -48,6 +48,7 @@ mqtt.subscribe("tube/cmd/shipment/create", (msg) => {
   if (!route) {
     console.error(`No route found for shipment: ${shipment.from} -> ${shipment.to}`);
     shipment.transition(STATES.ERROR);
+    publishSystemState();
     return;
   }
 
@@ -60,24 +61,21 @@ mqtt.subscribe("tube/cmd/shipment/create", (msg) => {
 
   queueManager.enqueue(shipment);
 
+  publishSystemState();
+
   console.log(`Enqueued ${shipment.id} | ${route.join(" -> ")}`);
   processQueue();
 });
 
 // event-driven queue processor
 function processQueue() {
-  if (isProcessing) {
-    return;
-  }
-
-  if (queueManager.isEmpty()) {
+  if (isProcessing || queueManager.isEmpty()) {
     return;
   }
 
   isProcessing = true;
 
   try {
-    // const shipment = queueManager.dequeue();
     const shipment = queueManager.dequeueAvailable(lockManager);
 
     if (!shipment) {
@@ -90,6 +88,7 @@ function processQueue() {
     if (!lockManager.isRouteAvailable(shipment.route)) {
       console.log(`Waiting (locked): ${shipment.id}`);
       queueManager.enqueue(shipment); // return to queue
+      publishSystemState();
       return;
     }
 
@@ -113,6 +112,7 @@ function processQueue() {
     });
 
     console.log(`\nSending ${shipment.id}`);
+    publishSystemState();
   } finally {
     isProcessing = false;
   }
@@ -121,10 +121,9 @@ function processQueue() {
   processQueue();
 }
 
-// sensor tracking
+// sensor event tracking
 mqtt.subscribe("tube/evt/sensor/#", (msg, topic) => {
-  const parts = topic.split("/");
-  const node = parts[parts.length - 1];
+  const node = topic.split("/").pop();
 
   console.log("Sensor:", msg.id, "node:", node);
 
@@ -137,10 +136,8 @@ mqtt.subscribe("tube/evt/sensor/#", (msg, topic) => {
 
   shipment.updatePosition(node);
 
-  if (shipment.state === STATES.SENDING || shipment.state === STATES.IN_TRANSIT) {
-    if (shipment.state !== STATES.IN_TRANSIT) {
-      shipment.transition(STATES.IN_TRANSIT);
-    }
+  if (shipment.state === STATES.SENDING) {
+    shipment.transition(STATES.IN_TRANSIT);
   }
 
   console.log(`${shipment.id} at ${node}`);
@@ -155,6 +152,7 @@ mqtt.subscribe("tube/evt/sensor/#", (msg, topic) => {
 
     console.log(`Completed ${shipment.id}`);
 
+    publishSystemState();
     // trigger queue
     processQueue();
   }
@@ -170,6 +168,8 @@ mqtt.subscribe("tube/evt/error/+", (msg) => {
   console.error(`Error from device: ${msg.message}`);
 
   shipment.transition(STATES.ERROR);
+
+  publishSystemState();
 
   // make sure lock is release
   if (shipment.route) {
@@ -203,6 +203,8 @@ function handleTimeout(shipment) {
   // retry logic
   retryShipment(shipment);
 
+  publishSystemState();
+
   // re-trigger
   processQueue();
 }
@@ -215,8 +217,34 @@ function retryShipment(shipment) {
 
   shipment.retryCount++;
 
-  console.log(`Retrying ${shipment.id} (${shipment.retryCount}/${maxRetries})`);
+  console.log(`Retrying ${shipment.id} (${shipment.retryCount}/${shipment.maxRetries})`);
 
   shipment.transition(STATES.QUEUED);
   queueManager.enqueue(shipment);
 }
+
+function publishSystemState() {
+  const now = Date.now();
+
+  const shipmentList = Object.values(shipments).map(s => ({
+    id: s.id,
+    from: s.from,
+    to: s.to,
+    state: s.state,
+    currentNode: s.currentNode,
+    route: s.route,
+    priority: s.priority,
+    deadline: s.deadline,
+    slaRemaining: (s.deadline || now) - now
+  }));
+
+  mqtt.publish("tube/sys/state", {
+    ts: now,
+    shipments: shipmentList,
+    queue: queueManager.snapshot(),
+    locks: lockManager.snapshot()
+  });
+}
+
+// safety refresh
+setInterval(publishSystemState, 1000);

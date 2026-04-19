@@ -12,7 +12,7 @@ class LockManager {
     for (let i = 0; i < route.length - 1; i++) {
       const edge = this.getEdgeKey(route[i], route[i + 1]);
       if (this.locks[edge]) {
-        console.log(`LOCKED: ${edge}`);
+        console.log(`Locked: ${edge}`);
         return false;
       }
     }
@@ -33,6 +33,10 @@ class LockManager {
       this.locks[edge] = false;
       console.log(`Release route: ${edge}`);
     }
+  }
+
+  snapshot() {
+    return Array.from(this.locks);
   }
 }
 
