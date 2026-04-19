@@ -2,7 +2,7 @@
 <html>
 
 <head>
-  <title>Distributair Tube System</title>
+  <title>Distributair Tube Dashboard</title>
   <script src="https://cdn.jsdelivr.net/npm/socket.io-client@4.7.2/dist/socket.io.min.js"></script>
   <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
   <style>
@@ -15,7 +15,17 @@
 </head>
 
 <body>
+  <h2>Network Graph</h2>
   <div id="network"></div>
+
+  <h2>Shipment</h2>
+  <div id="shipments"></div>
+
+  <h2>Queue</h2>
+  <div id="queue"></div>
+
+  <h2>Locks</h2>
+  <div id="locks"></div>
 
   <script>
     const socket = io();
@@ -45,7 +55,7 @@
 
     // active routes
     socket.on("route", (msg) => {
-      console.log("ROUTE: ", msg);
+      console.log("Route: ", msg);
 
       // highlight route
       for (let i = 0; i < msg.route.length - 1; i++) {
@@ -67,6 +77,50 @@
         color: { background: "green" }
       });
     });
+
+    socket.on("state", (data) => {
+      console.log("STATE: ", data);
+      renderShipments(data.shipments);
+      renderQueue(data.queue);
+      renderLocks(data.locks);
+    });
+
+    function renderShipments(list) {
+      const el = document.getElementById("shipments");
+
+      el.innerHTML = list.map(s => {
+        let color = "black";
+
+        if (s.state === "ERROR") color = "red";
+        else if (s.slaRemaining < 3000) color = "orange";
+
+        return `
+        <div style="color:${color}">
+          ${s.id} | ${s.state} | ${s.currentNode || "-"} | SLA ${Math.floor(s.slaRemaining / 1000)}s
+        </div>
+        `;
+      }).join("");
+    }
+
+    function renderQueue(queue) {
+      const el = document.getElementById("queue");
+
+      if (!Array.isArray(queue)) return;
+
+      el.innerHTML = queue.map(q =>
+        `<div>${q.id} (P${q.priority})</div>`
+      ).join("");
+    }
+
+    function renderLocks(locks) {
+      const el = document.getElementById("locks");
+
+      if (!Array.isArray(locks)) return;
+
+      el.innerHTML = locks.map(l =>
+        `<div>${l}</div>`
+      ).join("");
+    }
   </script>
 </body>
 
