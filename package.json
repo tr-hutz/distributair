@@ -1,5 +1,5 @@
 {
-  "name": "pneumatic-system",
+  "name": "distributair",
   "version": "1.0.0",
   "description": "Document sender using pneumatic system",
   "license": "MIT",
@@ -17,6 +17,8 @@
   },
   "dependencies": {
     "concurrently": "^9.2.1",
-    "mqtt": "^5.15.1"
+    "express": "^5.2.1",
+    "mqtt": "^5.15.1",
+    "socket.io": "^4.8.3"
   }
 }
